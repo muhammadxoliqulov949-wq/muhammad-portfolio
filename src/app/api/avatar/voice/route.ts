@@ -2,24 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { clientIp, isSameOrigin, rateLimit, tooMany } from "@/lib/security";
 
 /**
- * POST /api/avatar/voice — avatarning ovozi (matn → mp3), ElevenLabs orqali.
+ * POST /api/avatar/voice — avatarning ovozi (matn → wav), Gemini TTS orqali.
  *
  * Sozlash (.env / Vercel):
- *   ELEVENLABS_API_KEY   — kalit (bo'sh bo'lsa 204: klient brauzer ovoziga o'tadi)
- *   ELEVENLABS_VOICE_ID  — ovoz ID'si (ElevenLabs Voice Library'dan yoki o'z ovozingiz)
- *   ELEVENLABS_MODEL     — ixtiyoriy, standart: eleven_v3 (ko'p tilli)
+ *   GEMINI_API_KEY     — kalit (bo'sh bo'lsa 204: klient brauzer ovoziga o'tadi)
+ *   GEMINI_TTS_MODEL   — ixtiyoriy, standart: gemini-3.8-flash-tts (bepul tarifi bor)
+ *   GEMINI_VOICE       — ixtiyoriy, standart: Puck (quvnoq ovoz)
  *
  * Kalit faqat serverda qoladi. Suiiste'mol bo'lmasin: faqat o'z saytdan,
  * IP bo'yicha limit, matn uzunligi cheklangan.
  */
 const MAX_CHARS = 400;
+const silent = () => new NextResponse(null, { status: 204 });
 
 export async function POST(req: NextRequest) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const key = process.env.ELEVENLABS_API_KEY?.trim();
-  const voice = process.env.ELEVENLABS_VOICE_ID?.trim();
-  if (!key || !voice) return new NextResponse(null, { status: 204 });
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) return silent();
 
   const ip = clientIp(req);
   if (rateLimit(`voice:${ip}`, 30, 10 * 60_000)) return tooMany(120);
@@ -28,21 +28,61 @@ export async function POST(req: NextRequest) {
   const text = typeof body?.text === "string" ? body.text.trim().slice(0, MAX_CHARS) : "";
   if (!text) return NextResponse.json({ error: "Matn bo'sh" }, { status: 422 });
 
+  const model = process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.8-flash-tts";
+  const voice = process.env.GEMINI_VOICE?.trim() || "Puck";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  // Hujjatdagi yangi shakl (voiceConfig.voice), rad etilsa — eski shakl (prebuiltVoiceConfig)
+  const voiceConfigs = [{ voice }, { prebuiltVoiceConfig: { voiceName: voice } }];
+
   try {
-    const res = await fetch(
-      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`,
-      {
+    for (const voiceConfig of voiceConfigs) {
+      const res = await fetch(url, {
         method: "POST",
-        headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" },
-        body: JSON.stringify({ text, model_id: process.env.ELEVENLABS_MODEL?.trim() || "eleven_v3" }),
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    if (!res.ok || !res.body) return new NextResponse(null, { status: 204 });
-    return new NextResponse(res.body, {
-      headers: { "content-type": "audio/mpeg", "cache-control": "no-store" },
-    });
+        headers: { "x-goog-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text }] }],
+          generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig } },
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.status === 400) continue;
+      if (!res.ok) {
+        if (res.status !== 401 && res.status !== 403) console.error("avatar voice", res.status);
+        return silent();
+      }
+      const json = (await res.json()) as {
+        candidates?: { content?: { parts?: { inlineData?: { data?: string } }[] } }[];
+      };
+      const b64 = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
+      if (!b64) return silent();
+      return new NextResponse(new Uint8Array(toWav(Buffer.from(b64, "base64"))), {
+        headers: { "content-type": "audio/wav", "cache-control": "no-store" },
+      });
+    }
+    return silent();
   } catch {
-    return new NextResponse(null, { status: 204 });
+    return silent();
   }
+}
+
+/** Gemini odatda tayyor WAV qaytaradi; sarlavhasiz PCM kelsa (24 kHz, mono, 16-bit) — WAV'ga o'raymiz. */
+function toWav(bytes: Buffer): Buffer {
+  if (bytes.subarray(0, 4).toString("ascii") === "RIFF") return bytes;
+  const rate = 24_000;
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0);
+  h.writeUInt32LE(36 + bytes.length, 4);
+  h.write("WAVE", 8);
+  h.write("fmt ", 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); // PCM
+  h.writeUInt16LE(1, 22); // mono
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write("data", 36);
+  h.writeUInt32LE(bytes.length, 40);
+  return Buffer.concat([h, bytes]);
 }
