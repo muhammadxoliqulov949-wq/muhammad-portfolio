@@ -113,11 +113,11 @@
   --c-line-1: rgba(243, 241, 234, 0.11);
   --c-line-2: rgba(243, 241, 234, 0.2);
 
-  --c-accent: #d6f25c;
-  --c-accent-strong: #e4ff74;
-  --c-accent-text: #d6f25c;
-  --c-accent-soft: rgba(214, 242, 92, 0.1);
-  --c-accent-ink: #0a0c10;
+  --c-accent: #ff5a24;
+  --c-accent-strong: #ff7442;
+  --c-accent-text: #ff7a4a;
+  --c-accent-soft: rgba(255, 90, 36, 0.12);
+  --c-accent-ink: #0b0b0c;
 
   --c-success: #7ee7b8;
   --c-success-soft: rgba(126, 231, 184, 0.12);
@@ -150,11 +150,11 @@
   --c-line-1: rgba(20, 22, 27, 0.12);
   --c-line-2: rgba(20, 22, 27, 0.22);
 
-  --c-accent: #c3e236;
-  --c-accent-strong: #a9cd17;
-  --c-accent-text: #3f4e0c;
-  --c-accent-soft: rgba(169, 205, 23, 0.18);
-  --c-accent-ink: #101408;
+  --c-accent: #f04e16;
+  --c-accent-strong: #d9420d;
+  --c-accent-text: #b83a0c;
+  --c-accent-soft: rgba(240, 78, 22, 0.12);
+  --c-accent-ink: #ffffff;
 
   --c-success: #14785a;
   --c-success-soft: rgba(20, 120, 90, 0.1);
@@ -184,11 +184,11 @@
     --c-inverse-ink: #f8f6f0;
     --c-line-1: rgba(20, 22, 27, 0.12);
     --c-line-2: rgba(20, 22, 27, 0.22);
-    --c-accent: #c3e236;
-    --c-accent-strong: #a9cd17;
-    --c-accent-text: #3f4e0c;
-    --c-accent-soft: rgba(169, 205, 23, 0.18);
-    --c-accent-ink: #101408;
+    --c-accent: #f04e16;
+    --c-accent-strong: #d9420d;
+    --c-accent-text: #b83a0c;
+    --c-accent-soft: rgba(240, 78, 22, 0.12);
+    --c-accent-ink: #ffffff;
     --c-success: #14785a;
     --c-success-soft: rgba(20, 120, 90, 0.1);
     --c-danger: #a3341f;
@@ -1924,11 +1924,11 @@ html body .icon-btn.site-header__menu {
   --c-inverse-ink: #f8f6f0;
   --c-line-1: rgba(20, 22, 27, 0.12);
   --c-line-2: rgba(20, 22, 27, 0.22);
-  --c-accent: #c3e236;
-  --c-accent-strong: #a9cd17;
-  --c-accent-text: #3f4e0c;
-  --c-accent-soft: rgba(169, 205, 23, 0.18);
-  --c-accent-ink: #101408;
+  --c-accent: #f04e16;
+  --c-accent-strong: #d9420d;
+  --c-accent-text: #b83a0c;
+  --c-accent-soft: rgba(240, 78, 22, 0.12);
+  --c-accent-ink: #ffffff;
   color-scheme: light;
 }
 

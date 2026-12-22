@@ -290,13 +290,7 @@ export function sectionHref(id: string): string {
 export function sectionsOf(data: SiteData, locale: Locale = "uz") {
   return [
     { id: "home", label: t(locale, "nav.home") },
-    { id: "build", label: t(locale, "nav.build"), has: true },
     { id: "work", label: t(locale, "nav.work"), has: data.projects.length > 0 },
-    {
-      id: "capabilities",
-      label: t(locale, "nav.capabilities"),
-      has: data.services.length > 0 || data.skills.length > 0,
-    },
     { id: "about", label: t(locale, "nav.about"), has: true },
     { id: "contact", label: t(locale, "nav.contact"), has: true },
   ].filter((s) => s.has !== false);

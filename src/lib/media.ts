@@ -90,4 +90,6 @@ export function decodeMedia(data: string): Uint8Array {
 }
 
 /** ETag bilan qayta tekshirish — almashtirilgan portret darhol ko'rinadi. */
-export const MEDIA_CACHE = "public, max-age=0, must-revalidate";
+// Qisqa kesh + fonda yangilash: tashrifchi har safar serverni kutmaydi,
+// admin yangi rasm yuklasa ~1 daqiqada hammaga yetadi.
+export const MEDIA_CACHE = "public, max-age=60, stale-while-revalidate=86400";

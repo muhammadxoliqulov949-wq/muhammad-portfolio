@@ -204,3 +204,21 @@ export const media = sqliteTable("media", {
   etag: text("etag").notNull().default(""),
   uploadedAt: integer("uploaded_at", { mode: "timestamp" }).notNull(),
 });
+
+/**
+ * Stikerlar devori (mehmonlar kitobi). Mehmon stiker va qisqa izoh qoldiradi;
+ * `approved` — admin tasdiqlamaguncha boshqalarga ko'rinmaydi (spam va
+ * haqoratdan himoya). Joylashuv foizda: devor har qanday ekranga moslashadi.
+ */
+export const stickers = sqliteTable("stickers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull(),
+  note: text("note").notNull().default(""),
+  name: text("name").notNull().default(""),
+  /** 0–1000 (promille) — butun son, float yaxlitlash xatosisiz. */
+  x: integer("x").notNull(),
+  y: integer("y").notNull(),
+  rot: integer("rot").notNull().default(0),
+  approved: integer("approved", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});

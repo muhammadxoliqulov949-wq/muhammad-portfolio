@@ -14,6 +14,7 @@ export const ADMIN_LINKS = [
   { href: "/admin/achievements", label: "Yutuqlar" },
   { href: "/admin/testimonials", label: "Fikrlar" },
   { href: "/admin/messages", label: "Xabarlar" },
+  { href: "/admin/stickers", label: "Stikerlar" },
 ];
 
 /**
