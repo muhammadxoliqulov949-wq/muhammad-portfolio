@@ -234,7 +234,7 @@ export default function Avatar({ locale }: { locale: Locale }) {
   const voiceRef = useRef(false);
   const runRef = useRef(0);
   const stopSpeech = useRef<(() => void) | null>(null);
-  // Sifatli ovoz (ElevenLabs, /api/avatar/voice). null — hali noma'lum,
+  // Sifatli ovoz (Gemini TTS, /api/avatar/voice). null — hali noma'lum,
   // false — serverda kalit yo'q: brauzer ovozi ishlatiladi.
   const cloudVoice = useRef<boolean | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);

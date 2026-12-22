@@ -18,10 +18,15 @@ import { clientIp, isSameOrigin, rateLimit, tooMany } from "@/lib/security";
  */
 
 /**
- * Arzon va tez: qisqa suhbat uchun Haiku yetarli (≈ 1000 ta javob — bir necha sent).
- * Sifatliroq kerak bo'lsa: AVATAR_MODEL=claude-sonnet-5-5 (yoki claude-opus-5-5).
+ * Miya — ikki provayderdan biri:
+ *  1) Gemini (bepul tarif): GEMINI_API_KEY bo'lsa birinchi shu ishlatiladi.
+ *     Model: GEMINI_MODEL (standart gemini-3.8-flash).
+ *  2) Claude (zaxira, pullik): ANTHROPIC_API_KEY bo'lsa. Model: AVATAR_MODEL
+ *     (standart claude-haiku-5-5).
+ * Ikkalasi ham bo'lmasa 503 — avatar tayyor (oflayn) javoblarga o'tadi.
  */
 const MODEL = process.env.AVATAR_MODEL?.trim() || "claude-haiku-5-5";
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
 
 const bodySchema = z.object({
   locale: z.enum(["uz", "en", "ru"]).default("uz"),
@@ -151,11 +156,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Noto'g'ri so'rov" }, { status: 422 });
   }
 
-  const anthropic = getClient();
-  if (!anthropic) return offline();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const anthropic = geminiKey ? null : getClient();
+  if (!geminiKey && !anthropic) return offline();
 
   const data = await getSiteData();
   const system = systemPrompt(data, parsed.locale);
+
+  if (geminiKey) return geminiReply(geminiKey, system, parsed.messages);
+  if (!anthropic) return offline();
 
   let stream: ReturnType<typeof anthropic.messages.stream>;
   try {
@@ -202,4 +211,97 @@ export async function POST(req: NextRequest) {
   return new Response(body, {
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" },
   });
+}
+
+/* ---------------- Gemini (bepul tarif) ---------------- */
+
+const TEXT_HEADERS = {
+  "content-type": "text/plain; charset=utf-8",
+  "cache-control": "no-store",
+  "x-accel-buffering": "no",
+};
+
+/** Gemini javobini SSE orqali oqim qilib, Claude yo'li bilan bir xil matn formatida qaytaradi. */
+async function geminiReply(
+  key: string,
+  system: string,
+  messages: { role: "user" | "assistant"; content: string }[],
+): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25_000);
+  let upstream: Response;
+  try {
+    upstream = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:streamGenerateContent?alt=sse`,
+      {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: messages.map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content }],
+          })),
+          generationConfig: { maxOutputTokens: 1500, temperature: 0.8 },
+        }),
+        signal: ctrl.signal,
+      },
+    );
+  } catch {
+    clearTimeout(timer);
+    return offline();
+  }
+  if (!upstream.ok || !upstream.body) {
+    clearTimeout(timer);
+    if (upstream.status !== 401 && upstream.status !== 403) {
+      console.error("avatar gemini", upstream.status, await upstream.text().catch(() => ""));
+    }
+    return offline();
+  }
+
+  const reader = upstream.body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let sent = false;
+      let buf = "";
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let nl: number;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith("data:")) continue;
+            try {
+              const chunk = JSON.parse(line.slice(5)) as {
+                candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+              };
+              for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
+                if (part.text && !part.thought) {
+                  sent = true;
+                  controller.enqueue(encoder.encode(part.text));
+                }
+              }
+            } catch {
+              /* to'liq bo'lmagan JSON qatori — o'tkazib yuboramiz */
+            }
+          }
+        }
+        if (!sent) controller.enqueue(encoder.encode("{mood:sad} "));
+      } catch {
+        if (!sent) controller.enqueue(encoder.encode("{offline}"));
+      } finally {
+        clearTimeout(timer);
+        controller.close();
+      }
+    },
+    cancel() {
+      ctrl.abort();
+    },
+  });
+  return new Response(body, { headers: TEXT_HEADERS });
 }
